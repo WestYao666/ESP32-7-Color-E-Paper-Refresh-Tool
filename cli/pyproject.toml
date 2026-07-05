@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "epaperctl"
+version = "0.1.0"
+description = "CLI for Waveshare 7.3inch seven-color e-Paper refresh server"
+requires-python = ">=3.10"
+dependencies = [
+  "Pillow>=10.0.0",
+]
+
+[project.scripts]
+epaperctl = "epaperctl.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["epaperctl*"]
+

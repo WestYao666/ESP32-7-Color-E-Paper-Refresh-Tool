@@ -1,0 +1,23 @@
+idf_component_register(
+    SRCS
+        "app_main.c"
+        "auth_config.c"
+        "device_identity.c"
+        "discovery_server.c"
+        "frame_store.c"
+        "http_server.c"
+        "refresh_task.c"
+        "status.c"
+        "wifi_config.c"
+    INCLUDE_DIRS "."
+    REQUIRES
+        esp_wifi
+        esp_http_server
+        esp_netif
+        esp_event
+        esp_timer
+        nvs_flash
+        spiffs
+        mbedtls
+        epaper_7in3f
+)

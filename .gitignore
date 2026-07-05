@@ -1,0 +1,48 @@
+# Local credentials
+firmware/main/secrets.h
+.env
+.env.*
+!.env.example
+
+# ESP-IDF build outputs and local generated files
+firmware/build/
+firmware/managed_components/
+firmware/sdkconfig.old
+firmware/.cache/
+firmware/.idf_tools/
+
+# Python caches, test caches, and packaging outputs
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Generated e-paper images, previews, and local experiment output
+out/*
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp
+*.bak
+*.swp
+*~
+
+# OS and editor metadata
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
