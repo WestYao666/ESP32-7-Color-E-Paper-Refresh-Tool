@@ -5,6 +5,7 @@
 #include <strings.h>
 
 #include "auth_config.h"
+#include "board_config.h"
 #include "device_identity.h"
 #include "esp_check.h"
 #include "esp_http_server.h"
@@ -15,8 +16,6 @@
 #include "status.h"
 
 #define HTTP_PORT 47374
-#define FRAME_FORMAT "epd7in3f-4bpp-packed-v1"
-
 static const char *TAG = "http_server";
 
 static esp_err_t send_json(httpd_req_t *req, int status, const char *json) {
@@ -77,9 +76,11 @@ static esp_err_t info_handler(httpd_req_t *req) {
     char json[384];
     snprintf(json, sizeof(json),
              "{\"type\":\"epaper-server\",\"version\":1,\"device_id\":\"%s\",\"device_name\":\"%s\","
-             "\"device\":\"esp32s3-epaper\",\"display\":\"waveshare-7in3f\",\"width\":800,\"height\":480,"
-             "\"colors\":7,\"http\":%d,\"busy\":%s}",
-             device_identity_id(), device_identity_name(), HTTP_PORT, epaper_status_is_busy() ? "true" : "false");
+             "\"device\":\"%s\",\"board_id\":\"%s\",\"display\":\"%s\",\"width\":%d,\"height\":%d,"
+             "\"colors\":%d,\"frame_format\":\"%s\",\"http\":%d,\"busy\":%s}",
+             device_identity_id(), device_identity_name(), EPAPER_DEVICE_KIND, EPAPER_BOARD_ID,
+             EPAPER_DISPLAY_ID, EPAPER_DISPLAY_WIDTH, EPAPER_DISPLAY_HEIGHT, EPAPER_DISPLAY_COLORS,
+             EPAPER_FRAME_FORMAT, HTTP_PORT, epaper_status_is_busy() ? "true" : "false");
     return send_json(req, 200, json);
 }
 
@@ -88,13 +89,16 @@ static esp_err_t validate_frame_headers(httpd_req_t *req, char *sha_hex, size_t 
     if (req->content_len != EPAPER_FRAME_BYTES) {
         return ESP_ERR_INVALID_SIZE;
     }
-    if (httpd_req_get_hdr_value_str(req, "X-Epaper-Width", value, sizeof(value)) != ESP_OK || strcmp(value, "800") != 0) {
+    char expected[16];
+    snprintf(expected, sizeof(expected), "%d", EPAPER_DISPLAY_WIDTH);
+    if (httpd_req_get_hdr_value_str(req, "X-Epaper-Width", value, sizeof(value)) != ESP_OK || strcmp(value, expected) != 0) {
         return ESP_ERR_INVALID_ARG;
     }
-    if (httpd_req_get_hdr_value_str(req, "X-Epaper-Height", value, sizeof(value)) != ESP_OK || strcmp(value, "480") != 0) {
+    snprintf(expected, sizeof(expected), "%d", EPAPER_DISPLAY_HEIGHT);
+    if (httpd_req_get_hdr_value_str(req, "X-Epaper-Height", value, sizeof(value)) != ESP_OK || strcmp(value, expected) != 0) {
         return ESP_ERR_INVALID_ARG;
     }
-    if (httpd_req_get_hdr_value_str(req, "X-Epaper-Format", value, sizeof(value)) != ESP_OK || strcmp(value, FRAME_FORMAT) != 0) {
+    if (httpd_req_get_hdr_value_str(req, "X-Epaper-Format", value, sizeof(value)) != ESP_OK || strcmp(value, EPAPER_FRAME_FORMAT) != 0) {
         return ESP_ERR_INVALID_ARG;
     }
     if (httpd_req_get_hdr_value_str(req, "X-Epaper-Sha256", sha_hex, sha_hex_size) != ESP_OK || strlen(sha_hex) != 64) {
@@ -163,7 +167,7 @@ static esp_err_t display_handler(httpd_req_t *req) {
     char sha_hex[65] = {0};
     esp_err_t err = validate_frame_headers(req, sha_hex, sizeof(sha_hex));
     if (err == ESP_ERR_INVALID_SIZE) {
-        return send_error(req, 400, "invalid_size", "frame size must be 192000 bytes");
+        return send_error(req, 400, "invalid_size", "frame size does not match board display");
     }
     if (err != ESP_OK) {
         return send_error(req, 400, "invalid_format", "invalid frame headers");

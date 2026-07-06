@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "board_config.h"
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
 #include "esp_check.h"
@@ -11,26 +12,13 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
-#define PIN_MOSI GPIO_NUM_4
-#define PIN_SCK GPIO_NUM_5
-#define PIN_CS GPIO_NUM_6
-#define PIN_DC GPIO_NUM_9
-#define PIN_RST GPIO_NUM_10
-#define PIN_BUSY GPIO_NUM_1
-#define EPAPER_USE_RST 1
-#define SPI_CLOCK_HZ 500000
-#define SPI_CONTROL_BYTEWISE_DEBUG 1
-#define INIT_BUSY_TIMEOUT_MS 30000
-#define REFRESH_BUSY_TIMEOUT_MS 180000
-#define REFRESH_BUSY_ACTIVE_TIMEOUT_MS 3000
-
 static const char *TAG = "epaper_7in3f";
 static spi_device_handle_t s_spi;
 static bool s_bus_ready;
 
 static void log_pin_levels(const char *stage) {
     ESP_LOGI(TAG, "%s pin levels: BUSY=%d DC=%d RST=%d", stage,
-             gpio_get_level(PIN_BUSY), gpio_get_level(PIN_DC), EPAPER_USE_RST ? gpio_get_level(PIN_RST) : -1);
+             gpio_get_level(EPAPER_PIN_BUSY), gpio_get_level(EPAPER_PIN_DC), gpio_get_level(EPAPER_PIN_RST));
 }
 
 static esp_err_t self_test_output_pin(const char *name, gpio_num_t pin) {
@@ -48,7 +36,7 @@ static esp_err_t self_test_output_pin(const char *name, gpio_num_t pin) {
 }
 
 static esp_err_t send_bytes(const uint8_t *data, size_t len, bool is_data) {
-    ESP_RETURN_ON_ERROR(gpio_set_level(PIN_DC, is_data ? 1 : 0), TAG, "dc set failed");
+    ESP_RETURN_ON_ERROR(gpio_set_level(EPAPER_PIN_DC, is_data ? 1 : 0), TAG, "dc set failed");
     spi_transaction_t tx = {
         .length = len * 8,
         .tx_buffer = data,
@@ -57,7 +45,7 @@ static esp_err_t send_bytes(const uint8_t *data, size_t len, bool is_data) {
 }
 
 static esp_err_t send_bytes_bytewise(const uint8_t *data, size_t len, bool is_data) {
-    ESP_RETURN_ON_ERROR(gpio_set_level(PIN_DC, is_data ? 1 : 0), TAG, "dc set failed");
+    ESP_RETURN_ON_ERROR(gpio_set_level(EPAPER_PIN_DC, is_data ? 1 : 0), TAG, "dc set failed");
     for (size_t i = 0; i < len; ++i) {
         spi_transaction_t tx = {
             .length = 8,
@@ -69,7 +57,7 @@ static esp_err_t send_bytes_bytewise(const uint8_t *data, size_t len, bool is_da
 }
 
 static esp_err_t send_control_bytes(const uint8_t *data, size_t len, bool is_data) {
-    if (SPI_CONTROL_BYTEWISE_DEBUG) {
+    if (EPAPER_SPI_CONTROL_BYTEWISE_DEBUG) {
         return send_bytes_bytewise(data, len, is_data);
     }
     return send_bytes(data, len, is_data);
@@ -85,9 +73,9 @@ static esp_err_t send_data_byte(uint8_t data) {
 
 static esp_err_t wait_busy_high(const char *stage, uint32_t timeout_ms) {
     uint32_t waited = 0;
-    int initial_level = gpio_get_level(PIN_BUSY);
+    int initial_level = gpio_get_level(EPAPER_PIN_BUSY);
     ESP_LOGI(TAG, "BUSY wait start stage=%s level=%d timeout_ms=%u", stage, initial_level, (unsigned)timeout_ms);
-    while (gpio_get_level(PIN_BUSY) == 0) {
+    while (gpio_get_level(EPAPER_PIN_BUSY) == EPAPER_BUSY_ACTIVE_LEVEL) {
         if (waited >= timeout_ms) {
             ESP_LOGE(TAG, "BUSY timeout stage=%s after %u ms", stage, (unsigned)timeout_ms);
             return ESP_ERR_TIMEOUT;
@@ -99,17 +87,17 @@ static esp_err_t wait_busy_high(const char *stage, uint32_t timeout_ms) {
         waited += 10;
     }
     ESP_LOGI(TAG, "BUSY wait done stage=%s initial=%d final=%d waited_ms=%u",
-             stage, initial_level, gpio_get_level(PIN_BUSY), (unsigned)waited);
+             stage, initial_level, gpio_get_level(EPAPER_PIN_BUSY), (unsigned)waited);
     return ESP_OK;
 }
 
 static esp_err_t wait_busy_active_then_high(const char *stage, uint32_t active_timeout_ms, uint32_t high_timeout_ms) {
     uint32_t waited_active = 0;
-    int initial_level = gpio_get_level(PIN_BUSY);
+    int initial_level = gpio_get_level(EPAPER_PIN_BUSY);
     ESP_LOGI(TAG, "BUSY activity wait start stage=%s level=%d active_timeout_ms=%u high_timeout_ms=%u",
              stage, initial_level, (unsigned)active_timeout_ms, (unsigned)high_timeout_ms);
 
-    while (gpio_get_level(PIN_BUSY) != 0) {
+    while (gpio_get_level(EPAPER_PIN_BUSY) != EPAPER_BUSY_ACTIVE_LEVEL) {
         if (waited_active >= active_timeout_ms) {
             ESP_LOGE(TAG, "BUSY did not become active stage=%s initial=%d waited_ms=%u",
                      stage, initial_level, (unsigned)waited_active);
@@ -124,20 +112,15 @@ static esp_err_t wait_busy_active_then_high(const char *stage, uint32_t active_t
 }
 
 static esp_err_t reset_panel(void) {
-    if (!EPAPER_USE_RST) {
-        ESP_LOGW(TAG, "panel reset skipped: RST not connected");
-        log_pin_levels("reset skipped");
-        return ESP_OK;
-    }
     log_pin_levels("before reset");
-    ESP_RETURN_ON_ERROR(gpio_set_level(PIN_RST, 1), TAG, "rst high failed");
-    vTaskDelay(pdMS_TO_TICKS(20));
+    ESP_RETURN_ON_ERROR(gpio_set_level(EPAPER_PIN_RST, 1), TAG, "rst high failed");
+    vTaskDelay(pdMS_TO_TICKS(EPAPER_RESET_HIGH_MS));
     log_pin_levels("reset high");
-    ESP_RETURN_ON_ERROR(gpio_set_level(PIN_RST, 0), TAG, "rst low failed");
-    vTaskDelay(pdMS_TO_TICKS(1));
+    ESP_RETURN_ON_ERROR(gpio_set_level(EPAPER_PIN_RST, EPAPER_RST_ACTIVE_LEVEL), TAG, "rst low failed");
+    vTaskDelay(pdMS_TO_TICKS(EPAPER_RESET_LOW_MS));
     log_pin_levels("reset low");
-    ESP_RETURN_ON_ERROR(gpio_set_level(PIN_RST, 1), TAG, "rst high failed");
-    vTaskDelay(pdMS_TO_TICKS(20));
+    ESP_RETURN_ON_ERROR(gpio_set_level(EPAPER_PIN_RST, 1), TAG, "rst high failed");
+    vTaskDelay(pdMS_TO_TICKS(EPAPER_AFTER_RESET_MS));
     log_pin_levels("after reset");
     return ESP_OK;
 }
@@ -145,8 +128,8 @@ static esp_err_t reset_panel(void) {
 static esp_err_t init_panel(void) {
     ESP_LOGI(TAG, "panel init start");
     ESP_RETURN_ON_ERROR(reset_panel(), TAG, "reset failed");
-    vTaskDelay(pdMS_TO_TICKS(20));
-    ESP_RETURN_ON_ERROR(wait_busy_high("after-reset", INIT_BUSY_TIMEOUT_MS), TAG, "initial busy wait failed");
+    vTaskDelay(pdMS_TO_TICKS(EPAPER_AFTER_RESET_MS));
+    ESP_RETURN_ON_ERROR(wait_busy_high("after-reset", EPAPER_INIT_BUSY_TIMEOUT_MS), TAG, "initial busy wait failed");
 
     const uint8_t sequence[][8] = {
         {0xAA, 6, 0x49, 0x55, 0x20, 0x08, 0x09, 0x18},
@@ -180,30 +163,26 @@ static esp_err_t init_panel(void) {
 static esp_err_t turn_on_display(void) {
     ESP_LOGI(TAG, "display refresh sequence start");
     ESP_RETURN_ON_ERROR(send_command(0x04), TAG, "power on failed");
-    ESP_RETURN_ON_ERROR(wait_busy_high("power-on", INIT_BUSY_TIMEOUT_MS), TAG, "power on busy timeout");
+    ESP_RETURN_ON_ERROR(wait_busy_high("power-on", EPAPER_INIT_BUSY_TIMEOUT_MS), TAG, "power on busy timeout");
     ESP_RETURN_ON_ERROR(send_command(0x12), TAG, "display refresh failed");
     ESP_RETURN_ON_ERROR(send_data_byte(0x00), TAG, "display refresh data failed");
     ESP_RETURN_ON_ERROR(
-        wait_busy_active_then_high("display-refresh", REFRESH_BUSY_ACTIVE_TIMEOUT_MS, REFRESH_BUSY_TIMEOUT_MS),
+        wait_busy_active_then_high("display-refresh", EPAPER_REFRESH_BUSY_ACTIVE_TIMEOUT_MS, EPAPER_REFRESH_BUSY_TIMEOUT_MS),
         TAG,
         "refresh busy activity/timeout failed"
     );
     ESP_RETURN_ON_ERROR(send_command(0x02), TAG, "power off failed");
     ESP_RETURN_ON_ERROR(send_data_byte(0x00), TAG, "power off data failed");
-    ESP_RETURN_ON_ERROR(wait_busy_high("power-off", INIT_BUSY_TIMEOUT_MS), TAG, "power off busy timeout");
+    ESP_RETURN_ON_ERROR(wait_busy_high("power-off", EPAPER_INIT_BUSY_TIMEOUT_MS), TAG, "power off busy timeout");
     ESP_LOGI(TAG, "display refresh sequence done");
     return ESP_OK;
 }
 
 static esp_err_t sleep_panel(void) {
-    if (!EPAPER_USE_RST) {
-        ESP_LOGW(TAG, "deep sleep skipped: RST not connected, hardware reset wake is unavailable");
-        return ESP_OK;
-    }
     ESP_RETURN_ON_ERROR(send_command(0x07), TAG, "sleep command failed");
     ESP_RETURN_ON_ERROR(send_data_byte(0xA5), TAG, "sleep data failed");
     vTaskDelay(pdMS_TO_TICKS(10));
-    gpio_set_level(PIN_RST, 0);
+    gpio_set_level(EPAPER_PIN_RST, EPAPER_RST_ACTIVE_LEVEL);
     return ESP_OK;
 }
 
@@ -212,21 +191,19 @@ esp_err_t epaper_7in3f_bus_init(void) {
         return ESP_OK;
     }
     gpio_config_t io = {
-        .pin_bit_mask = (1ULL << PIN_DC) | (EPAPER_USE_RST ? (1ULL << PIN_RST) : 0),
+        .pin_bit_mask = (1ULL << EPAPER_PIN_DC) | (1ULL << EPAPER_PIN_RST),
         .mode = GPIO_MODE_INPUT_OUTPUT,
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
         .intr_type = GPIO_INTR_DISABLE,
     };
     ESP_RETURN_ON_ERROR(gpio_config(&io), TAG, "gpio output config failed");
-    if (EPAPER_USE_RST) {
-        ESP_RETURN_ON_ERROR(self_test_output_pin("RST", PIN_RST), TAG, "rst gpio self-test failed");
-    } else {
-        ESP_LOGW(TAG, "GPIO self-test skipped name=RST pin=NC");
-    }
-    ESP_RETURN_ON_ERROR(self_test_output_pin("DC", PIN_DC), TAG, "dc gpio self-test failed");
+    ESP_LOGI(TAG, "Board config board=%s chip=%s device=%s display=%s",
+             EPAPER_BOARD_ID, EPAPER_IDF_TARGET_NAME, EPAPER_DEVICE_KIND, EPAPER_DISPLAY_ID);
+    ESP_RETURN_ON_ERROR(self_test_output_pin("RST", EPAPER_PIN_RST), TAG, "rst gpio self-test failed");
+    ESP_RETURN_ON_ERROR(self_test_output_pin("DC", EPAPER_PIN_DC), TAG, "dc gpio self-test failed");
     gpio_config_t busy = {
-        .pin_bit_mask = (1ULL << PIN_BUSY),
+        .pin_bit_mask = (1ULL << EPAPER_PIN_BUSY),
         .mode = GPIO_MODE_INPUT,
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
@@ -235,26 +212,27 @@ esp_err_t epaper_7in3f_bus_init(void) {
     ESP_RETURN_ON_ERROR(gpio_config(&busy), TAG, "busy gpio config failed");
 
     spi_bus_config_t buscfg = {
-        .mosi_io_num = PIN_MOSI,
+        .mosi_io_num = EPAPER_PIN_MOSI,
         .miso_io_num = -1,
-        .sclk_io_num = PIN_SCK,
+        .sclk_io_num = EPAPER_PIN_SCK,
         .quadwp_io_num = -1,
         .quadhd_io_num = -1,
-        .max_transfer_sz = 4096,
+        .max_transfer_sz = EPAPER_SPI_MAX_TRANSFER_SZ,
     };
     spi_device_interface_config_t devcfg = {
-        .clock_speed_hz = SPI_CLOCK_HZ,
-        .mode = 0,
-        .spics_io_num = PIN_CS,
+        .clock_speed_hz = EPAPER_SPI_CLOCK_HZ,
+        .mode = EPAPER_SPI_MODE,
+        .spics_io_num = EPAPER_PIN_CS,
         .queue_size = 1,
     };
-    ESP_RETURN_ON_ERROR(spi_bus_initialize(SPI2_HOST, &buscfg, SPI_DMA_CH_AUTO), TAG, "spi bus init failed");
-    ESP_RETURN_ON_ERROR(spi_bus_add_device(SPI2_HOST, &devcfg, &s_spi), TAG, "spi add device failed");
+    ESP_RETURN_ON_ERROR(spi_bus_initialize(EPAPER_SPI_HOST, &buscfg, SPI_DMA_CH_AUTO), TAG, "spi bus init failed");
+    ESP_RETURN_ON_ERROR(spi_bus_add_device(EPAPER_SPI_HOST, &devcfg, &s_spi), TAG, "spi add device failed");
     s_bus_ready = true;
-    ESP_LOGI(TAG, "SPI ready MOSI=%d SCK=%d CS=%d DC=%d RST=%d BUSY=%d clock=%d",
-             PIN_MOSI, PIN_SCK, PIN_CS, PIN_DC, PIN_RST, PIN_BUSY, SPI_CLOCK_HZ);
+    ESP_LOGI(TAG, "SPI ready MOSI=%d SCK=%d CS=%d DC=%d RST=%d BUSY=%d host=%s clock=%d",
+             EPAPER_PIN_MOSI, EPAPER_PIN_SCK, EPAPER_PIN_CS, EPAPER_PIN_DC, EPAPER_PIN_RST, EPAPER_PIN_BUSY,
+             EPAPER_SPI_HOST_NAME, EPAPER_SPI_CLOCK_HZ);
     ESP_LOGI(TAG, "SPI mode=0 write-only MISO disabled, 4-line panel wiring uses MOSI/SCK/CS/DC/RST/BUSY control_bytewise=%d",
-             SPI_CONTROL_BYTEWISE_DEBUG);
+             EPAPER_SPI_CONTROL_BYTEWISE_DEBUG);
     log_pin_levels("after bus init");
     return ESP_OK;
 }

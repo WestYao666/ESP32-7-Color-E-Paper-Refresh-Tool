@@ -6,6 +6,8 @@ firmware/main/secrets.h
 
 # ESP-IDF build outputs and local generated files
 firmware/build/
+firmware/generated/
+firmware/boards/local/
 firmware/managed_components/
 firmware/sdkconfig.old
 firmware/.cache/

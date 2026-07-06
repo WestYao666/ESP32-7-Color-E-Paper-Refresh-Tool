@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "board_id": "generic_esp32s3_epaper_7in3f",
+  "board_name": "Generic ESP32-S3 e-Paper 7.3F",
+  "chip": "esp32s3",
+  "idf_target": "esp32s3",
+  "display": {
+    "id": "waveshare_7in3f",
+    "name": "Waveshare 7.3inch e-Paper HAT (F)",
+    "width": 800,
+    "height": 480,
+    "colors": 7,
+    "frame_format": "epd7in3f-4bpp-packed-v1",
+    "frame_bytes": 192000,
+    "logic_voltage": "3.3V"
+  },
+  "device_identity": {
+    "device_kind": "esp32s3-epaper",
+    "device_id_prefix": "esp32s3-epaper",
+    "default_device_name": "esp32s3-epaper"
+  },
+  "build": {
+    "project_name": "esp_epaper",
+    "flash_size": "4MB",
+    "partition_table": "partitions.csv",
+    "sdkconfig_defaults": {
+      "CONFIG_ESPTOOLPY_FLASHSIZE_4MB": "y",
+      "CONFIG_ESPTOOLPY_FLASHSIZE": "4MB"
+    }
+  },
+  "console": {
+    "type": "usb_serial_jtag",
+    "download": "usb_serial_jtag",
+    "monitor": "usb_serial_jtag",
+    "reserved_pins": [19, 20],
+    "sdkconfig_defaults": {
+      "CONFIG_ESP_CONSOLE_UART_DEFAULT": "n",
+      "CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG": "y",
+      "CONFIG_ESP_CONSOLE_SECONDARY_NONE": "y"
+    }
+  },
+  "epaper_bus": {
+    "spi_host": "SPI2_HOST",
+    "spi_mode": 0,
+    "spi_clock_hz": 500000,
+    "miso": null,
+    "max_transfer_sz": 4096,
+    "control_bytewise_debug": true
+  },
+  "pins": {
+    "mosi": 4,
+    "sck": 5,
+    "cs": 6,
+    "dc": 9,
+    "rst": 10,
+    "busy": 1
+  },
+  "signals": {
+    "rst_required": true,
+    "rst_active_level": 0,
+    "busy_idle_level": 1,
+    "busy_active_level": 0,
+    "busy_pull": "none"
+  },
+  "timing": {
+    "reset_high_ms": 20,
+    "reset_low_ms": 1,
+    "after_reset_ms": 20,
+    "init_busy_timeout_ms": 30000,
+    "refresh_busy_timeout_ms": 180000,
+    "refresh_busy_active_timeout_ms": 3000
+  },
+  "chip_capabilities": {
+    "gpio_min": 0,
+    "gpio_max": 48,
+    "input_only": [],
+    "output_capable": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48],
+    "input_capable": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48],
+    "strapping_pins": [0, 3, 45, 46],
+    "usb_jtag_pins": [19, 20],
+    "uart0_pins": [43, 44],
+    "flash_psram_pins": [26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37],
+    "available_spi_hosts": ["SPI2_HOST", "SPI3_HOST"]
+  },
+  "gpio_rules": {
+    "avoid": [0, 3, 7, 8, 14, 15, 16, 17, 18, 19, 20, 21, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46],
+    "avoid_reason": {},
+    "waivers": [],
+    "must_be_unique": true,
+    "required_output": ["mosi", "sck", "cs", "dc", "rst"],
+    "required_input": ["busy"]
+  },
+  "wiring": {
+    "vcc": "3V3",
+    "gnd": "GND",
+    "notes": ["Generic template; verify every GPIO against the target board schematic before flashing."]
+  },
+  "diagnostics": {
+    "expected_spi_log": "SPI ready MOSI=4 SCK=5 CS=6 DC=9 RST=10 BUSY=1 host=SPI2 clock=500000",
+    "self_test_outputs": ["RST", "DC"],
+    "busy_activity_required": true
+  },
+  "acceptance": {
+    "required_manual_tests": ["discover", "status", "test-pattern", "clear-white", "display-photo"],
+    "known_good": false,
+    "requires_ack": false
+  }
+}

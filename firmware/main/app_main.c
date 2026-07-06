@@ -1,3 +1,4 @@
+#include "board_config.h"
 #include "discovery_server.h"
 #include "device_identity.h"
 #include "epaper_7in3f.h"
@@ -21,6 +22,8 @@ void app_main(void) {
 
     epaper_status_init();
     ESP_ERROR_CHECK(device_identity_init());
+    ESP_LOGI(TAG, "board_id=%s chip=%s device_kind=%s display=%s known_good=%d",
+             EPAPER_BOARD_ID, EPAPER_IDF_TARGET_NAME, EPAPER_DEVICE_KIND, EPAPER_DISPLAY_ID, EPAPER_ACCEPTANCE_KNOWN_GOOD);
     ESP_LOGI(TAG, "device_id=%s device_name=%s", device_identity_id(), device_identity_name());
 
     ESP_ERROR_CHECK(frame_store_mount());
@@ -29,5 +32,5 @@ void app_main(void) {
     ESP_ERROR_CHECK(wifi_config_start());
     ESP_ERROR_CHECK(discovery_server_start());
     ESP_ERROR_CHECK(epaper_http_server_start());
-    ESP_LOGI(TAG, "ESP32-S3 e-paper server started");
+    ESP_LOGI(TAG, "%s e-paper server started", EPAPER_DEVICE_KIND);
 }

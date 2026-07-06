@@ -94,12 +94,12 @@ class GuiServiceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "gui_config.json"
             config = load_gui_config(path)
-            config["last_device"] = "192.168.31.243"
+            config["last_device"] = "192.168.31.55"
             save_gui_config(config, path)
 
             loaded = load_gui_config(path)
 
-            self.assertEqual(loaded["last_device"], "192.168.31.243")
+            self.assertEqual(loaded["last_device"], "192.168.31.55")
             self.assertEqual(remember_recent(["a", "b"], "b"), ["b", "a"])
 
     def test_generate_tuning_candidates_with_custom_lists(self):

@@ -2,6 +2,8 @@ param(
     [string]$Port = "COM3",
     [Alias("Host")]
     [string]$DeviceHost = "192.168.31.243",
+    [string]$Board = "waveshare_esp32_s3_zero",
+    [string]$BoardFile,
     [int]$DurationSeconds = 240,
     [int]$BaudRate = 115200,
     [switch]$NoTrigger
@@ -31,6 +33,29 @@ function Get-EpaperToken {
     }
 
     return ($match.Groups[1].Value -replace '\\"','"' -replace '\\\\','\')
+}
+
+function Get-BoardManifest {
+    $repoRoot = Get-RepoRoot
+    $generator = Join-Path $repoRoot "tools\generate_board_config.py"
+    $args = @($generator)
+    if ($BoardFile) {
+        $args += @("--manifest", (Resolve-Path $BoardFile).Path)
+    } else {
+        $args += @("--board", $Board)
+    }
+
+    $boardId = (& py -3 @($args + @("--print-field", "board_id"))).Trim()
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($boardId)) {
+        throw "Failed to read board manifest for diagnostics."
+    }
+    $generatedDir = Join-Path $repoRoot "firmware\generated\$boardId"
+    & py -3 @($args + @("--output-dir", $generatedDir)) | Out-Host
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to generate normalized board manifest."
+    }
+    $normalized = Join-Path $generatedDir "board_manifest.normalized.json"
+    return (Get-Content -Raw -Path $normalized | ConvertFrom-Json)
 }
 
 function Invoke-EpaperCtl {
@@ -132,15 +157,18 @@ if ($DurationSeconds -lt 20) {
 }
 
 if ($NoTrigger) {
+    $manifest = Get-BoardManifest
     Write-Host "NoTrigger plan:"
+    Write-Host "  Board: $($manifest.board_id)"
     Write-Host "  Serial port: $Port"
     Write-Host "  Device host: $DeviceHost"
     Write-Host "  Duration seconds: $DurationSeconds"
     Write-Host "  Baud rate: $BaudRate"
-    Write-Host "  Would capture serial log, load token without printing it, trigger test-pattern, poll status, and summarize S3-Zero hardware acceptance signals."
+    Write-Host "  Would capture serial log, load token without printing it, trigger test-pattern, poll status, and summarize board hardware acceptance signals."
     exit 0
 }
 
+$manifest = Get-BoardManifest
 $token = Get-EpaperToken
 $timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $logPath = Join-Path $env:TEMP "epaper-refresh-$timestamp.log"
@@ -148,6 +176,8 @@ New-Item -ItemType File -Path $logPath -Force | Out-Null
 $lastStatusText = ""
 
 Write-Host "Serial log: $logPath"
+Write-Host "Board manifest: $($manifest.board_id) target=$($manifest.idf_target) display=$($manifest.display.id)"
+Write-Host "Expected pins: MOSI=$($manifest.pins.mosi) SCK=$($manifest.pins.sck) CS=$($manifest.pins.cs) DC=$($manifest.pins.dc) RST=$($manifest.pins.rst) BUSY=$($manifest.pins.busy)"
 Write-Host "Starting serial capture on $Port at $BaudRate baud for $DurationSeconds seconds."
 $job = Start-SerialCaptureJob -SerialPortName $Port -SerialBaudRate $BaudRate -Seconds $DurationSeconds -OutputPath $logPath
 
@@ -191,7 +221,8 @@ if ($matches) {
 
 Write-Host ""
 Write-Host "Acceptance summary:"
-$expectedPinsSeen = Test-LogPattern -Path $logPath -Pattern "SPI ready MOSI=4 SCK=5 CS=6 DC=9 RST=10 BUSY=1 clock=500000"
+$expectedLog = [regex]::Escape($manifest.diagnostics.expected_spi_log)
+$expectedPinsSeen = Test-LogPattern -Path $logPath -Pattern $expectedLog
 $refreshStarted = Test-LogPattern -Path $logPath -Pattern "display refresh sequence start"
 $refreshDone = Test-LogPattern -Path $logPath -Pattern "display refresh sequence done"
 $busyActive = Test-LogPattern -Path $logPath -Pattern "BUSY became active stage=display-refresh"
@@ -200,7 +231,7 @@ $refreshFailed = Test-LogPattern -Path $logPath -Pattern "epaper_refresh_failed|
 $statusDone = $lastStatusText -match '"state"\s*:\s*"done"'
 $statusError = $lastStatusText -match '"state"\s*:\s*"error"'
 
-Write-Host "  Expected S3-Zero pin log seen: $expectedPinsSeen"
+Write-Host "  Expected board pin log seen: $expectedPinsSeen"
 Write-Host "  Refresh sequence started: $refreshStarted"
 Write-Host "  Refresh sequence done: $refreshDone"
 Write-Host "  BUSY activity seen: $busyActive"
@@ -211,7 +242,7 @@ Write-Host "  Final HTTP status error: $statusError"
 if ($statusDone -and ($refreshDone -or $busyActive)) {
     Write-Host "  Result: protocol/log path passed. Visually confirm the panel refreshed and displayed the test pattern."
 } elseif ($statusError -or $busyNoActivity -or $refreshFailed) {
-    Write-Host "  Result: hardware refresh failed. Check VCC=3V3, GND, DIN=GPIO4, CLK=GPIO5, CS=GPIO6, DC=GPIO9, RST=GPIO10, BUSY=GPIO1, HAT switch, and FPC cable."
+    Write-Host "  Result: hardware refresh failed. Check VCC=$($manifest.wiring.vcc), GND=$($manifest.wiring.gnd), DIN=GPIO$($manifest.pins.mosi), CLK=GPIO$($manifest.pins.sck), CS=GPIO$($manifest.pins.cs), DC=GPIO$($manifest.pins.dc), RST=GPIO$($manifest.pins.rst), BUSY=GPIO$($manifest.pins.busy), HAT switch, and FPC cable."
 } else {
-    Write-Host "  Result: inconclusive. Check the full serial log and rerun with the ESP32-S3-Zero connected on the selected COM port."
+    Write-Host "  Result: inconclusive. Check the full serial log and rerun with the selected board connected on the selected COM port."
 }

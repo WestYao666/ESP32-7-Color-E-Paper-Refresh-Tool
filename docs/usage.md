@@ -25,7 +25,7 @@
 - 继续避开 ESP32-S3 的高风险脚：`GPIO0/GPIO3/GPIO45/GPIO46` strapping、`GPIO19/GPIO20` USB/JTAG、`GPIO26~GPIO37` flash/PSRAM 相关脚。
 - 按现场约束额外避开 `GPIO14/GPIO15/GPIO16/GPIO17/GPIO18/GPIO38/GPIO39/GPIO40/GPIO41/GPIO42/GPIO45`。
 - 现场反馈 `GPIO7/GPIO8` 接屏会导致开发板无限重启，本轮也不作为推荐脚或候选脚。
-- 当前固件串口应打印：`SPI ready MOSI=4 SCK=5 CS=6 DC=9 RST=10 BUSY=1 clock=500000`，随后 `control_bytewise=1`。
+- 当前固件串口应打印：`SPI ready MOSI=4 SCK=5 CS=6 DC=9 RST=10 BUSY=1 host=SPI2 clock=500000`，随后 `control_bytewise=1`。
 - `RST` 已恢复为 `GPIO10`。此前 `RST` 接入导致不稳定的判断来自墨水屏接反状态，当前作为历史排障记录保留。
 
 参考资料：
@@ -49,28 +49,32 @@
 
 ## 固件构建与烧录
 
+首版固件通过 board manifest 构建。当前已验证板卡为 `waveshare_esp32_s3_zero`，manifest 位于 `firmware/boards/waveshare_esp32_s3_zero_epaper_7in3f.json`。
+
 ```powershell
-cd firmware
 . F:\esp-idf-v5.5.4\export.ps1
-idf.py set-target esp32s3
-idf.py build
-idf.py -p COM3 flash
+.\tools\build_firmware.ps1 -Board waveshare_esp32_s3_zero
+.\tools\build_firmware.ps1 -Board waveshare_esp32_s3_zero -Flash -Port COM3
 ```
 
 如需看启动日志：
 
 ```powershell
+cd firmware
 idf.py -p COM3 monitor
 ```
 
 期望看到：
 
 ```text
-SPI ready MOSI=4 SCK=5 CS=6 DC=9 RST=10 BUSY=1 clock=500000
+Board config board=waveshare_esp32_s3_zero chip=esp32s3 device=esp32s3-epaper display=waveshare_7in3f
+SPI ready MOSI=4 SCK=5 CS=6 DC=9 RST=10 BUSY=1 host=SPI2 clock=500000
 UDP discovery listening on 47373
 HTTP server listening on 47374
-ESP32-S3 e-paper server started
+esp32s3-epaper e-paper server started
 ```
+
+新增开发板适配见 `docs/adding_firmware_board.md`。本地试验 manifest 放在 `firmware/boards/local/`，生成物放在 `firmware/generated/<board_id>/`，构建目录为 `firmware/build/<board_id>/`。
 
 ## CLI 使用
 
@@ -164,13 +168,13 @@ CLI 每次转换默认生成：
 
 脚本默认值已指向当前 S3-Zero：`-Port COM3 -Host 192.168.31.243`。复测重点：
 
-- `SPI ready MOSI=4 SCK=5 CS=6 DC=9 RST=10 BUSY=1 clock=500000`
+- `SPI ready MOSI=4 SCK=5 CS=6 DC=9 RST=10 BUSY=1 host=SPI2 clock=500000`
 - `GPIO self-test name=RST pin=10 ...`
 - `GPIO self-test name=DC pin=9 ...`
 - `display refresh sequence start`
 - `BUSY became active stage=display-refresh` 或明确的 `BUSY did not become active stage=display-refresh`
 
-脚本末尾会输出 `Acceptance summary`，汇总是否看到 S3-Zero 引脚日志、刷新开始/完成、BUSY 活动和最终 HTTP 状态。软件日志通过后仍需肉眼确认屏幕刷新并显示测试图案。
+脚本末尾会输出 `Acceptance summary`，汇总是否看到 board manifest 对应的引脚日志、刷新开始/完成、BUSY 活动和最终 HTTP 状态。软件日志通过后仍需肉眼确认屏幕刷新并显示测试图案。多板卡诊断可传入 `-Board` 或 `-BoardFile`。
 
 ## 常见排障
 

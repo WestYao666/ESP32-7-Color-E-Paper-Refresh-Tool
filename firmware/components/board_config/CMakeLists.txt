@@ -1,0 +1,21 @@
+if(NOT DEFINED BOARD_GENERATED_DIR AND DEFINED ENV{BOARD_GENERATED_DIR})
+    set(BOARD_GENERATED_DIR "$ENV{BOARD_GENERATED_DIR}")
+endif()
+
+if(NOT DEFINED BOARD_GENERATED_DIR)
+    message(FATAL_ERROR "BOARD_GENERATED_DIR is required. Run tools/build_firmware.ps1 or pass -DBOARD_GENERATED_DIR=<firmware/generated/<board_id>>.")
+endif()
+
+if(NOT IS_ABSOLUTE "${BOARD_GENERATED_DIR}")
+    set(BOARD_GENERATED_DIR "${CMAKE_SOURCE_DIR}/${BOARD_GENERATED_DIR}")
+endif()
+file(TO_CMAKE_PATH "${BOARD_GENERATED_DIR}" BOARD_GENERATED_DIR)
+
+set(BOARD_CONFIG_HEADER "${BOARD_GENERATED_DIR}/include/board_config.h")
+if(NOT EXISTS "${BOARD_CONFIG_HEADER}")
+    message(FATAL_ERROR "Generated board_config.h not found: ${BOARD_CONFIG_HEADER}")
+endif()
+
+idf_component_register(
+    INCLUDE_DIRS "${BOARD_GENERATED_DIR}/include"
+)

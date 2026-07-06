@@ -39,25 +39,31 @@ class DiscoveryTargetTests(unittest.TestCase):
 
         def fake_request(method, host, path, **kwargs):
             self.assertEqual(method, "GET")
-            self.assertEqual(host, "192.168.31.243")
+            self.assertEqual(host, "192.168.31.55")
             self.assertEqual(path, "/api/v1/info")
             return 200, {
                 "type": "epaper-server",
                 "version": 1,
-                "device_id": "esp32s3-epaper-dc1dcc",
-                "device_name": "esp32s3-epaper",
+                "device_id": "esp32c3-epaper-aabbcc",
+                "device_name": "desk-frame",
+                "device": "esp32c3-epaper",
+                "display": "waveshare_7in3f",
+                "width": 800,
+                "height": 480,
+                "colors": 7,
+                "frame_format": "epd7in3f-4bpp-packed-v1",
                 "http": 47374,
                 "busy": False,
             }
 
         with patch.object(network.socket, "socket", return_value=fake_socket):
-            with patch.object(network, "_arp_candidate_hosts", return_value=["192.168.31.243"]):
+            with patch.object(network, "_arp_candidate_hosts", return_value=["192.168.31.55"]):
                 with patch.object(network, "request_json", side_effect=fake_request):
                     devices = network.discover(timeout=0.01)
 
         self.assertEqual(len(devices), 1)
-        self.assertEqual(devices[0]["host"], "192.168.31.243")
-        self.assertEqual(devices[0]["device_id"], "esp32s3-epaper-dc1dcc")
+        self.assertEqual(devices[0]["host"], "192.168.31.55")
+        self.assertEqual(devices[0]["device_id"], "esp32c3-epaper-aabbcc")
 
     def test_helper_subprocesses_are_hidden_on_windows(self):
         with patch.object(network.platform, "system", return_value="Windows"):

@@ -233,7 +233,7 @@ def select_device(host: str | None, device: str | None, timeout: float = 2.0) ->
     if len(devices) == 1:
         return devices[0]
     if not devices:
-        raise RuntimeError("no e-paper device discovered; use --host to specify the ESP32-S3-Zero IP")
+        raise RuntimeError("no e-paper device discovered; use --host to specify the device IP")
     raise RuntimeError(f"multiple devices discovered; use --host or --device: {format_devices(devices)}")
 
 

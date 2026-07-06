@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 
+#include "board_config.h"
 #include "esp_mac.h"
 #include "secrets_defaults.h"
 
@@ -13,7 +14,7 @@ esp_err_t device_identity_init(void) {
     if (err != ESP_OK) {
         return err;
     }
-    snprintf(s_device_id, sizeof(s_device_id), "esp32s3-epaper-%02x%02x%02x", mac[3], mac[4], mac[5]);
+    snprintf(s_device_id, sizeof(s_device_id), "%s-%02x%02x%02x", EPAPER_DEVICE_ID_PREFIX, mac[3], mac[4], mac[5]);
     return ESP_OK;
 }
 

@@ -6,6 +6,7 @@
 #include <netinet/in.h>
 #include <unistd.h>
 
+#include "board_config.h"
 #include "device_identity.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -51,9 +52,11 @@ static void discovery_task(void *arg) {
         char response[384];
         snprintf(response, sizeof(response),
                  "{\"type\":\"epaper-server\",\"version\":1,\"device_id\":\"%s\",\"device_name\":\"%s\","
-                 "\"device\":\"esp32s3-epaper\",\"display\":\"waveshare-7in3f\",\"width\":800,\"height\":480,"
-                 "\"colors\":7,\"http\":%d,\"busy\":%s}",
-                 device_identity_id(), device_identity_name(), HTTP_PORT, epaper_status_is_busy() ? "true" : "false");
+                 "\"device\":\"%s\",\"board_id\":\"%s\",\"display\":\"%s\",\"width\":%d,\"height\":%d,"
+                 "\"colors\":%d,\"frame_format\":\"%s\",\"http\":%d,\"busy\":%s}",
+                 device_identity_id(), device_identity_name(), EPAPER_DEVICE_KIND, EPAPER_BOARD_ID,
+                 EPAPER_DISPLAY_ID, EPAPER_DISPLAY_WIDTH, EPAPER_DISPLAY_HEIGHT, EPAPER_DISPLAY_COLORS,
+                 EPAPER_FRAME_FORMAT, HTTP_PORT, epaper_status_is_busy() ? "true" : "false");
         sendto(sock, response, strlen(response), 0, (struct sockaddr *)&source, source_len);
     }
 }

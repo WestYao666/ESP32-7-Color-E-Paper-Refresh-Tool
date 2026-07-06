@@ -19,5 +19,6 @@ idf_component_register(
         nvs_flash
         spiffs
         mbedtls
+        board_config
         epaper_7in3f
 )
