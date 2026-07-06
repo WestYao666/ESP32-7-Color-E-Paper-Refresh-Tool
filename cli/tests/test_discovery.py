@@ -59,6 +59,18 @@ class DiscoveryTargetTests(unittest.TestCase):
         self.assertEqual(devices[0]["host"], "192.168.31.243")
         self.assertEqual(devices[0]["device_id"], "esp32s3-epaper-dc1dcc")
 
+    def test_helper_subprocesses_are_hidden_on_windows(self):
+        with patch.object(network.platform, "system", return_value="Windows"):
+            with patch.object(network.subprocess, "run") as run:
+                run.return_value.returncode = 0
+                run.return_value.stdout = ""
+
+                network._run_hidden(["arp", "-a"], capture_output=True, text=True, timeout=2.0, check=False)
+
+        kwargs = run.call_args.kwargs
+        self.assertIn("creationflags", kwargs)
+        self.assertNotEqual(kwargs["creationflags"], 0)
+
 
 class _FakeSocket:
     def __init__(self):

@@ -299,7 +299,13 @@ def save_preview(reference: Image.Image, adjusted: Image.Image, converted: Image
     preview.save(path)
 
 
-def variants_for_profile(profile: str) -> list[Variant]:
+def variants_for_profile(
+    profile: str,
+    brightness_values: list[float] | None = None,
+    contrast_values: list[float] | None = None,
+    saturation_values: list[float] | None = None,
+    gamma_values: list[float] | None = None,
+) -> list[Variant]:
     if profile == "focused":
         fits = ["contain", "cover"]
         dithers = [
@@ -371,6 +377,12 @@ def variants_for_profile(profile: str) -> list[Variant]:
         ]
     else:
         raise ValueError("profile must be focused or wide")
+    if brightness_values is not None or contrast_values is not None or saturation_values is not None or gamma_values is not None:
+        brightness_values = brightness_values or [1.0]
+        contrast_values = contrast_values or [1.0]
+        saturation_values = saturation_values or [1.0]
+        gamma_values = gamma_values or [1.0]
+        presets = [(b, c, s, g) for b in brightness_values for c in contrast_values for s in saturation_values for g in gamma_values]
     return [Variant(fit, dither, b, c, s, g) for fit in fits for dither in dithers for b, c, s, g in presets]
 
 
@@ -458,11 +470,20 @@ def make_contact_sheet(scores: list[Score], out_dir: Path, count: int = 24) -> N
     sheet.save(out_dir / "top_contact_sheet.png")
 
 
-def run(input_path: Path, out_dir: Path, profile: str, limit: int | None) -> list[Score]:
+def run(
+    input_path: Path,
+    out_dir: Path,
+    profile: str,
+    limit: int | None,
+    brightness_values: list[float] | None = None,
+    contrast_values: list[float] | None = None,
+    saturation_values: list[float] | None = None,
+    gamma_values: list[float] | None = None,
+) -> list[Score]:
     source = Image.open(input_path)
     palette = EpaperPalette()
     lookup = PaletteLookup(palette)
-    variants = variants_for_profile(profile)
+    variants = variants_for_profile(profile, brightness_values, contrast_values, saturation_values, gamma_values)
     if limit is not None:
         variants = variants[:limit]
 
@@ -508,12 +529,25 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output-dir", type=Path, default=ROOT / "out" / "tuning")
     parser.add_argument("--profile", choices=["focused", "wide"], default="focused")
     parser.add_argument("--limit", type=int, help="Stop after N generated variants, useful for smoke tests.")
+    parser.add_argument("--brightness-list", help="Comma-separated brightness values.")
+    parser.add_argument("--contrast-list", help="Comma-separated contrast values.")
+    parser.add_argument("--saturation-list", help="Comma-separated saturation values.")
+    parser.add_argument("--gamma-list", help="Comma-separated gamma values.")
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
-    scores = run(args.input, args.output_dir, args.profile, args.limit)
+    scores = run(
+        args.input,
+        args.output_dir,
+        args.profile,
+        args.limit,
+        _parse_optional_float_list(args.brightness_list),
+        _parse_optional_float_list(args.contrast_list),
+        _parse_optional_float_list(args.saturation_list),
+        _parse_optional_float_list(args.gamma_list),
+    )
     print(f"generated={len(scores)}")
     print(f"output_dir={args.output_dir}")
     for rank, item in enumerate(scores[:10], 1):
@@ -525,6 +559,15 @@ def main() -> int:
             f"bmp={item.bmp.name}"
         )
     return 0
+
+
+def _parse_optional_float_list(text: str | None) -> list[float] | None:
+    if text is None:
+        return None
+    values = [float(item.strip()) for item in text.replace("\n", ",").split(",") if item.strip()]
+    if not values:
+        raise ValueError("value list cannot be empty")
+    return values
 
 
 if __name__ == "__main__":

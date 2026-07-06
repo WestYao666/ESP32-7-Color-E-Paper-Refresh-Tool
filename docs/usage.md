@@ -101,6 +101,48 @@ epaperctl send .\image.jpg --host 192.168.31.243 --token "<token>"
 
 CLI token 优先级为 `--token`、环境变量 `EPAPER_AUTH_TOKEN`、`%USERPROFILE%\.epaperctl\config.json`。
 
+## GUI 使用
+
+GUI 使用 PySide6，源码运行前先安装 GUI 依赖：
+
+```powershell
+cd cli
+py -3 -m pip install -e ".[gui]"
+cd ..
+py -3 tools\run_gui.py
+```
+
+也可以使用模块入口：
+
+```powershell
+$env:PYTHONPATH="W:\project\ESP32C3_epaper\cli"
+py -3 -m epaperctl.gui
+```
+
+GUI 首版能力：
+
+- 自动发现局域网内 e-paper Server；发现失败时可手动输入 IP。
+- 打开普通图片并自动生成 7 色预览。
+- 调整 `fit`、`dither`、旋转后自动刷新预览。
+- 亮度、对比度、饱和度、gamma 使用 `0.50-1.50` 滑动条调整，并自动刷新预览。
+- 打开 `800x480` BMP 时进入直发模式，不二次调参。
+- 发送到屏幕、清屏、测试图案、读取状态。
+- 打开包含 `selected.csv` 的候选集目录，选择任意候选图直接上屏。
+- token 默认隐藏显示，保存位置沿用 `%USERPROFILE%\.epaperctl\config.json`。
+- Windows 下 GUI 的设备发现辅助命令以无窗口方式执行，不应再出现短暂控制台弹窗。
+
+Windows onefile 打包：
+
+```powershell
+.\tools\build_gui_onefile.ps1 -Clean
+```
+
+产物：
+
+```text
+dist\epaper-gui.exe
+```
+
 ## 输出产物
 
 CLI 每次转换默认生成：

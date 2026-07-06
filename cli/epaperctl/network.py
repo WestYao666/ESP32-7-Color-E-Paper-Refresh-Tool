@@ -41,7 +41,7 @@ def _interfaces_from_powershell() -> list[tuple[str, int]]:
         "Select-Object IPAddress,PrefixLength | ConvertTo-Json -Compress"
     )
     try:
-        result = subprocess.run(
+        result = _run_hidden(
             ["powershell", "-NoProfile", "-Command", command],
             capture_output=True,
             text=True,
@@ -68,7 +68,7 @@ def _interfaces_from_powershell() -> list[tuple[str, int]]:
 
 def _interfaces_from_ipconfig() -> list[tuple[str, int]]:
     try:
-        result = subprocess.run(["ipconfig"], capture_output=True, text=True, timeout=2.0, check=False)
+        result = _run_hidden(["ipconfig"], capture_output=True, text=True, timeout=2.0, check=False)
     except (OSError, subprocess.TimeoutExpired):
         return []
     interfaces: list[tuple[str, int]] = []
@@ -140,7 +140,7 @@ def _append_discovered_device(devices: list[dict], seen: set[tuple[str, int, str
 
 def _arp_candidate_hosts() -> list[str]:
     try:
-        result = subprocess.run(["arp", "-a"], capture_output=True, text=True, timeout=2.0, check=False)
+        result = _run_hidden(["arp", "-a"], capture_output=True, text=True, timeout=2.0, check=False)
     except (OSError, subprocess.TimeoutExpired):
         return []
     hosts: list[str] = []
@@ -163,6 +163,20 @@ def _arp_candidate_hosts() -> list[str]:
         seen.add(host)
         hosts.append(host)
     return hosts
+
+
+def _run_hidden(args: list[str], **kwargs) -> subprocess.CompletedProcess:
+    """Run helper commands without flashing a console window on Windows."""
+    if platform.system().lower() == "windows":
+        kwargs.setdefault("creationflags", getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000))
+        try:
+            startupinfo = subprocess.STARTUPINFO()
+            startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            startupinfo.wShowWindow = 0
+            kwargs.setdefault("startupinfo", startupinfo)
+        except AttributeError:
+            pass
+    return subprocess.run(args, **kwargs)
 
 
 def _http_info_discovery(timeout: float, devices: list[dict], seen: set[tuple[str, int, str]]) -> None:

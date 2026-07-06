@@ -11,10 +11,16 @@ dependencies = [
   "Pillow>=10.0.0",
 ]
 
+[project.optional-dependencies]
+gui = [
+  "PySide6>=6.7",
+  "pyinstaller>=6.0",
+]
+
 [project.scripts]
 epaperctl = "epaperctl.cli:main"
+epaperctl-gui = "epaperctl.gui.app:run"
 
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["epaperctl*"]
-
