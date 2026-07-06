@@ -87,8 +87,6 @@
     "avoid_reason": {
       "0": "BOOT strapping",
       "3": "ESP32-S3 strapping risk",
-      "7": "现场反馈接屏会导致重启",
-      "8": "现场反馈接屏会导致重启",
       "14-18": "local avoid list",
       "19": "USB/JTAG",
       "20": "USB/JTAG",
